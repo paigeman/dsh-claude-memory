@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
@@ -147,9 +148,8 @@ test(
     const { LlmRuntime, markAgentLoopRequest, isAgentLoopRequest } = await import(
       pathToFileURL(process.env.DSH_LLM_MODULE ?? join(modules, "dsh-llm/lib/index.js")).href
     );
-    const { ToolRuntime } = await import(
-      pathToFileURL(process.env.DSH_TOOLS_MODULE ?? join(modules, "dsh-tools/lib/index.js")).href
-    );
+    const toolsModule = process.env.DSH_TOOLS_MODULE ?? join(modules, "dsh-tools/lib/index.js");
+    const { ToolRuntime } = await import(pathToFileURL(toolsModule).href);
     for (const scenario of [
       { name: "automatic index", prompt: "Review the build", topic: false },
       { name: "tool recall", prompt: "Review the build", action: "recall", topic: true },
@@ -162,8 +162,19 @@ test(
         t.after(() => events.fiber.dispose());
         // Only the host's prompt composer and model adapter are synthetic;
         // registration, schema projection, middleware and envelopes are native.
-        events.provide("systemPrompt", { tools() {} });
+        let projectTools;
+        events.provide("systemPrompt", {
+          tools(project) {
+            projectTools = project;
+          },
+        });
         new ToolRuntime(events);
+        // DSH 0.3 delegates model-facing tools to a separately mounted registry.
+        if (typeof events.tools.setRoot === "function") {
+          const pipeline = createRequire(toolsModule).resolve("@deepseek-ai/dsh-tools/pipeline");
+          const { NativeToolRegistry } = await import(pathToFileURL(pipeline).href);
+          events.tools.setRoot(new NativeToolRegistry());
+        }
         const dispatched = [];
         const titleSnapshots = [];
         const llm = Object.create(LlmRuntime.prototype);
@@ -175,8 +186,9 @@ test(
           })();
         events.provide("llm", llm);
         apply(events, { configDir });
+        const schemas = events.tools.schemas ? events.tools.schemas() : projectTools({}).schemas;
         assert.deepEqual(
-          events.tools.schemas().map((tool) => tool.name),
+          schemas.map((tool) => tool.name),
           ["claude_code_memory"],
         );
         events.on(

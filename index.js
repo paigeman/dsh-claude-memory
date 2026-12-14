@@ -45,20 +45,34 @@ function getLogger(ctx) {
   };
 }
 
-function sessionCwd(ctx, agent) {
+function sessionLocation(ctx, agent, config) {
+  let cwd = agent.session?.header?.cwd;
   try {
     const workingDirectory = ctx.get("workingDirectory");
     if (workingDirectory && agent?.session) {
-      const cwd = workingDirectory.get(agent.session);
-      if (typeof cwd === "string" && cwd.trim() !== "") return cwd;
+      // DSH 0.3 can select another execution host while retaining a local cwd.
+      // This reader can only resolve local Claude projects.
+      if (typeof workingDirectory.host === "function") {
+        try {
+          if (workingDirectory.host(agent.session)) {
+            return {
+              ok: false,
+              code: "REMOTE_HOST",
+              reason: "local Claude Code memory is unavailable on a remote execution host",
+            };
+          }
+        } catch {
+          return { ok: false, code: "UNKNOWN_HOST", reason: "cannot verify the session host" };
+        }
+      }
+      const current = workingDirectory.get(agent.session);
+      if (typeof current === "string" && current.trim() !== "") cwd = current;
     }
   } catch {
-    // fall through
+    // Older runtimes can supply just the session header.
   }
-  const headerCwd = agent?.session?.header?.cwd;
-  if (typeof headerCwd === "string" && headerCwd.trim() !== "") return headerCwd;
   // The Host process cwd can be its profile directory, not the user's project.
-  return undefined;
+  return resolveMemoryLocation({ cwd, config });
 }
 
 function messageText(message) {
@@ -316,10 +330,9 @@ function makeTool(ctx, config, stateFor) {
       if (args.cursor !== undefined && (!Number.isInteger(args.cursor) || args.cursor < 0)) {
         throw new Error("cursor must be a non-negative integer");
       }
-      const cwd = sessionCwd(ctx, exec.agent);
       let location;
       try {
-        location = resolveMemoryLocation({ cwd, config });
+        location = sessionLocation(ctx, exec.agent, config);
       } catch (error) {
         return {
           text: `Claude Code memory could not be resolved safely. Reason: ${error.message}`,
@@ -497,7 +510,7 @@ export function apply(ctx, rawConfig = {}) {
       const { agent, messages } = payload;
       if (!agent) return decision;
       const state = stateFor(agent);
-      const location = resolveMemoryLocation({ cwd: sessionCwd(ctx, agent), config });
+      const location = sessionLocation(ctx, agent, config);
       state.resetLocation(location);
       const isSubagent = agent.session?.header?.origin === "subagent";
       const userMessages = (messages ?? []).filter((message) => message?.source?.kind === "user");

@@ -437,6 +437,36 @@ test("effective working directory scopes recall and resumed index markers after 
   );
 });
 
+test("a remote execution host never inherits local memory at the same path", async (t) => {
+  const { temp, config, project } = pluginFixture();
+  t.after(() => cleanup(temp));
+  const agent = fakeAgent(project);
+  const workingDirectory = { get: () => project, host: () => undefined };
+  const fake = fakeCtx({ workingDirectory });
+  apply(fake.ctx, config);
+  t.after(() => fake.dispose());
+  const local = await runFirstStep(fake, agent, "请加载 memory");
+  assert.match(JSON.stringify(local.messages), /Use make build/);
+
+  workingDirectory.host = () => ({ id: "remote", cwd: project });
+  const remote = await runFirstStep(fake, agent, "continue");
+  assert.equal(remote.messages.length, 1);
+  const tool = fake.tool("claude_code_memory");
+  const receipt = await tool.execute({ action: "load_all" }, execFor(agent));
+  assert.match(receipt.text, /remote execution host/);
+  const request = await fake.modelRequest(agent, remote.messages);
+  assert.doesNotMatch(JSON.stringify(request.messages), /Use make build|build commands and CI/);
+
+  workingDirectory.host = () => {
+    throw new Error("host unavailable");
+  };
+  assert.match((await tool.execute({ action: "status" }, execFor(agent))).text, /UNKNOWN_HOST/);
+  workingDirectory.host = () => undefined;
+  const restored = await runFirstStep(fake, agent, "back to local");
+  assert.match(JSON.stringify(restored.messages), /build commands and CI/);
+  assert.doesNotMatch(JSON.stringify(restored.messages), /Use make build/);
+});
+
 test("an unavailable working-directory service falls back to the session header", async (t) => {
   const { temp, config, project, memoryDir } = pluginFixture();
   t.after(() => cleanup(temp));
