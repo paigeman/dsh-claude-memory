@@ -19,3 +19,10 @@ These rules apply to compatibility work, development, installation, and testing 
 - Record the previously selected reader before testing. After success or failure, restore a single compatible reader and verify both bundle switches and runtime component states.
 - If a DSH upgrade makes the previous production release incompatible, keep the production bundle disabled and use the compatible development reader. Report this selection explicitly.
 - Normalize an existing state with both bundle switches enabled before testing. When completing installation, switching, or acceptance work, report the production version and source together with the final bundle and component states.
+
+## Clean up temporary Git repositories
+
+- Create test repositories under this checkout's `.agent-tmp/`. Record each absolute path as temporary when the test creates it. Never adopt an existing directory or sweep earlier runs.
+- After a Desktop acceptance run, clean up its `project-a` and `project-b` repositories even if setup or a test failed. Keep the synthetic memory files, reports, installation packages and profile backups.
+- Check ownership and canonical paths before deleting anything. Compare the entire repository with its initial contents, including ignored files and Git metadata. Recheck each path immediately before removal.
+- Leave a repository in place if an Agent still uses it or if you find a changed path, an unexpected file, edits, commits or remotes. Report the path and reason. Check the other repository even if the first one needs review. Incomplete cleanup fails the run.

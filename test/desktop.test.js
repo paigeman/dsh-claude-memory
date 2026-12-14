@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { AsyncLocalStorage } from "node:async_hooks";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import {
@@ -12,9 +12,10 @@ import {
   switchReader,
   verifyCase,
   withDevelopmentReader,
+  withTestProjects,
 } from "../scripts/desktop-control.mjs";
 import { controlPatch } from "../scripts/desktop.mjs";
-import { cleanup, makeTemp, writeFile } from "./helpers.js";
+import { cleanup, git, makeGitTemp, makeTemp, writeFile } from "./helpers.js";
 
 function context() {
   const rows = [
@@ -202,6 +203,128 @@ test("Desktop session cleanup drains the owned Agent and deletes only its verifi
   assert.equal(existsSync(path), false);
   assert.equal(existsSync(otherPath), true);
   assert.deepEqual(notices, [["api-session/removed", sessionId]]);
+});
+
+test("Desktop removes both test repositories and keeps the report and synthetic memory", async (t) => {
+  const directory = makeGitTemp(t);
+  const report = writeFile(join(directory, "report.json"), "keep");
+  const result = await withTestProjects(directory, (first, second) => {
+    for (const { project } of [first, second]) {
+      assert.ok(existsSync(join(project, ".git", "HEAD")));
+    }
+    return { cases: ["passed"] };
+  });
+  assert.deepEqual(result.cases, ["passed"]);
+  assert.equal(result.repositoryCleanup.length, 2);
+  for (const label of ["project-a", "project-b"]) {
+    const project = join(directory, label);
+    assert.ok(result.repositoryCleanup.some((item) => item.project === project && item.deleted));
+    assert.equal(existsSync(project), false);
+    assert.ok(existsSync(join(directory, "memories", label, "MEMORY.md")));
+  }
+  assert.equal(readFileSync(report, "utf8"), "keep");
+});
+
+test("Desktop cleans up after a failed run and preserves the original error", async (t) => {
+  const directory = makeGitTemp(t);
+  const failure = new Error("model unavailable");
+  let report;
+  await assert.rejects(
+    withTestProjects(
+      directory,
+      async () => {
+        throw failure;
+      },
+      { progress: (update) => (report = update) },
+    ),
+    (error) => error === failure,
+  );
+  assert.equal(report.repositoryCleanup.length, 2);
+  for (const item of report.repositoryCleanup) {
+    assert.ok(item.deleted);
+    assert.equal(existsSync(item.project), false);
+  }
+});
+
+test("a setup collision leaves the existing project alone and removes only the new one", async (t) => {
+  const directory = makeGitTemp(t);
+  const existing = writeFile(join(directory, "project-b", "notes"), "keep");
+  await assert.rejects(withTestProjects(directory, assert.fail), { code: "EEXIST" });
+  assert.equal(existsSync(join(directory, "project-a")), false);
+  assert.equal(readFileSync(existing, "utf8"), "keep");
+});
+
+test("Desktop preserves changed repositories, reports why and still cleans their siblings", async (t) => {
+  for (const [name, change] of [
+    ["unexpected file", (project) => writeFile(join(project, "notes"), "keep")],
+    [
+      "edited settings",
+      (project) => writeFile(join(project, ".claude", "settings.local.json"), "{}"),
+    ],
+    ["new commit", (project) => git(project, "commit", "-q", "--allow-empty", "-m", "keep")],
+    ["new remote", (project) => git(project, "remote", "add", "origin", "../other")],
+  ]) {
+    await t.test(name, async (t) => {
+      const directory = makeGitTemp(t);
+      const project = join(directory, "project-a");
+      let report;
+      await assert.rejects(
+        withTestProjects(
+          directory,
+          (first) => {
+            change(first.project);
+          },
+          { progress: (update) => (report = update) },
+        ),
+        /repository cleanup failed/,
+      );
+      const [kept, removed] = report.repositoryCleanup;
+      assert.equal(kept.project, project);
+      assert.equal(kept.deleted, false);
+      assert.match(kept.error, /Repository changed|Unexpected repository entry/);
+      assert.ok(existsSync(join(project, ".git", "HEAD")));
+      assert.ok(existsSync(join(project, ".claude", "settings.local.json")));
+      assert.equal(removed.deleted, true);
+      assert.equal(existsSync(removed.project), false);
+    });
+  }
+});
+
+test("a test Agent that failed to stop keeps its working directory", async (t) => {
+  const directory = makeGitTemp(t);
+  const project = join(directory, "project-a");
+  const agents = { list: () => [{ session: { header: { cwd: project } } }] };
+  await assert.rejects(
+    withTestProjects(directory, () => {}, { agents }),
+    /repository cleanup failed/,
+  );
+  assert.ok(existsSync(join(project, ".git", "HEAD")));
+  assert.equal(existsSync(join(directory, "project-b")), false);
+});
+
+test("a replaced project cannot redirect cleanup or hide an acceptance failure", async (t) => {
+  const directory = makeGitTemp(t);
+  const moved = join(directory, "moved");
+  const failure = new Error("test failed");
+  await assert.rejects(
+    withTestProjects(directory, ({ project }) => {
+      renameSync(project, moved);
+      symlinkSync(moved, project, "junction");
+      throw failure;
+    }),
+    (error) => {
+      assert.ok(error instanceof AggregateError);
+      assert.equal(error.errors[0], failure);
+      assert.match(error.errors[1].message, /Repository path changed/);
+      return true;
+    },
+  );
+  assert.ok(existsSync(join(moved, ".git", "HEAD")));
+  assert.equal(existsSync(join(directory, "project-b")), false);
+});
+
+test("Desktop rejects project creation outside the repository temporary directory", async () => {
+  await assert.rejects(withTestProjects(process.cwd(), assert.fail), /outside TEMP_ROOT/);
 });
 
 test("Desktop acceptance requires both a hidden model answer and observed transient context", () => {

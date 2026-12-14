@@ -20,6 +20,7 @@ import {
   cleanup,
   ensureDir,
   makeGitRepo,
+  makeGitTemp,
   makeTemp,
   makeWorktree,
   memoryPath,
@@ -91,8 +92,8 @@ test("non-git project maps to its own sanitized path", () => {
   cleanup(temp);
 });
 
-test("git subdirectory maps to the repository root", () => {
-  const temp = makeTemp();
+test("git subdirectory maps to the repository root", (t) => {
+  const temp = makeGitTemp(t);
   const home = join(temp, "home");
   const repo = makeGitRepo(join(temp, "repo"));
   const sub = join(repo, "packages", "app", "src");
@@ -104,11 +105,10 @@ test("git subdirectory maps to the repository root", () => {
   assert.equal(location.ok, true);
   assert.equal(location.projectRoot, realpathSync.native(repo));
   assert.equal(location.memoryDir, realpathSync(dir));
-  cleanup(temp);
 });
 
-test("git worktree maps to the main repository memory", () => {
-  const temp = makeTemp();
+test("git worktree maps to the main repository memory", (t) => {
+  const temp = makeGitTemp(t);
   const home = join(temp, "home");
   const main = makeGitRepo(join(temp, "main"));
   const worktree = makeWorktree(main, join(temp, "worktree"));
@@ -135,12 +135,10 @@ test("git worktree maps to the main repository memory", () => {
   assert.equal(nativeLocation.memoryDir, location.memoryDir);
   const canonical = resolveCanonicalGitRoot(findGitRoot(worktree));
   assert.equal(canonical.root, realpathSync.native(main));
-  cleanup(temp);
 });
 
 test("worktree backlink accepts native path spelling and rejects a different file", (t) => {
-  const temp = makeTemp();
-  t.after(() => cleanup(temp));
+  const temp = makeGitTemp(t);
   const main = makeGitRepo(join(temp, "main"));
   const worktree = makeWorktree(main, join(temp, "worktree"));
   const gitPath = join(worktree, ".git");
@@ -161,8 +159,8 @@ test("worktree backlink accepts native path spelling and rejects a different fil
   assert.match(rejected.warning, /backlink mismatch/);
 });
 
-test("symlinked cwd resolves to the real repository and same memory", () => {
-  const temp = makeTemp();
+test("symlinked cwd resolves to the real repository and same memory", (t) => {
+  const temp = makeGitTemp(t);
   const home = join(temp, "home");
   const repo = makeGitRepo(join(temp, "real-repo"));
   const link = join(temp, "linked-worktree");
@@ -174,7 +172,6 @@ test("symlinked cwd resolves to the real repository and same memory", () => {
   assert.equal(location.ok, true);
   assert.equal(location.cwd, realpathSync.native(repo));
   assert.equal(location.memoryDir, realpathSync(dir));
-  cleanup(temp);
 });
 
 test("CLAUDE_CONFIG_DIR selects a custom config root", () => {

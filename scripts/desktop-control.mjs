@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
   existsSync,
   lstatSync,
@@ -9,12 +9,14 @@ import {
   readdirSync,
   realpathSync,
   renameSync,
+  rmdirSync,
   unlinkSync,
   watch,
   writeFileSync,
 } from "node:fs";
 import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isDeepStrictEqual } from "node:util";
 import { resolveMemoryLocation } from "../lib/paths.js";
 
 // Development-only Host component. It is deliberately outside package.files.
@@ -309,17 +311,78 @@ export function verifyCase(spec, evidence) {
   };
 }
 
-function fixture(directory, label) {
+function repositoryEntry(path, expectedSize) {
+  assert.ok(path.startsWith(join(root, ".agent-tmp") + sep), "Repository outside TEMP_ROOT.");
+  assert.equal(realpathSync(path), path, `Repository path changed: ${path}`);
+  const stat = lstatSync(path);
+  if (process.getuid) assert.equal(stat.uid, process.getuid(), `Unexpected owner: ${path}`);
+  const identity = { dev: stat.dev, ino: stat.ino, mode: stat.mode };
+  if (stat.isDirectory()) return { ...identity, directory: true };
+  assert.ok(stat.isFile() && stat.nlink === 1, `Unexpected repository entry: ${path}`);
+  if (expectedSize !== undefined)
+    assert.equal(stat.size, expectedSize, `Repository changed: ${path}`);
+  return {
+    ...identity,
+    size: stat.size,
+    hash: createHash("sha256").update(readFileSync(path)).digest("hex"),
+  };
+}
+
+function trackRepositoryTree(entries, path) {
+  const entry = repositoryEntry(path);
+  entries.set(path, entry);
+  if (entry.directory) {
+    for (const child of readdirSync(path)) trackRepositoryTree(entries, join(path, child));
+  }
+}
+
+function removeTestRepository(entries) {
+  const verify = (path, expected) => {
+    assert.ok(
+      isDeepStrictEqual(repositoryEntry(path, expected.size), expected),
+      `Repository changed: ${path}`,
+    );
+  };
+  // Check the whole tree, including ignored files, Git objects, refs and config,
+  // before removing anything. A later addition must also survive cleanup.
+  for (const [path, entry] of entries) {
+    verify(path, entry);
+    if (!entry.directory) continue;
+    for (const child of readdirSync(path)) {
+      const file = join(path, child);
+      assert.ok(entries.has(file), `Unexpected repository entry: ${file}`);
+    }
+  }
+  for (const [path, entry] of [...entries].reverse()) {
+    verify(path, entry);
+    if (entry.directory) rmdirSync(path);
+    else unlinkSync(path);
+  }
+}
+
+function fixture(directory, label, temporaryRepositories) {
   const project = join(directory, label);
-  mkdirSync(project, { recursive: true });
-  execFileSync("git", ["init", "--quiet", project], { stdio: "pipe" });
+  mkdirSync(project, { mode: 0o700 });
+  const entries = new Map();
+  temporaryRepositories.set(project, entries);
+  entries.set(project, repositoryEntry(project));
+  // Ignore inherited repository locations and templates when initializing a fixture.
+  execFileSync("git", ["init", "--quiet", "--template=", project], {
+    stdio: "pipe",
+    env: Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^GIT_/i.test(key))),
+  });
+  trackRepositoryTree(entries, join(project, ".git"));
   const memoryDir = join(directory, "memories", label);
-  mkdirSync(memoryDir, { recursive: true });
-  mkdirSync(join(project, ".claude"));
-  writeJson(join(project, ".claude", "settings.local.json"), {
+  mkdirSync(memoryDir, { mode: 0o700 });
+  const settings = join(project, ".claude");
+  mkdirSync(settings, { mode: 0o700 });
+  entries.set(settings, repositoryEntry(settings));
+  const file = join(settings, "settings.local.json");
+  writeJson(file, {
     autoMemoryDirectory: memoryDir,
     autoMemoryEnabled: true,
   });
+  entries.set(file, repositoryEntry(file));
   const probes = { index: randomUUID(), release: randomUUID(), extra: randomUUID() };
   writeFileSync(
     join(memoryDir, "MEMORY.md"),
@@ -330,7 +393,43 @@ function fixture(directory, label) {
   return { project, memoryDir, probes };
 }
 
-async function realModelAcceptance(ctx, directory, signal, progress) {
+export async function withTestProjects(directory, operation, { progress, agents } = {}) {
+  const temporaryRepositories = new Map();
+  const repositoryCleanup = [];
+  const errors = [];
+  let result;
+  try {
+    assert.ok(repositoryEntry(directory).directory, "Expected an acceptance run directory.");
+    mkdirSync(join(directory, "memories"), { mode: 0o700 });
+    const first = fixture(directory, "project-a", temporaryRepositories);
+    const second = fixture(directory, "project-b", temporaryRepositories);
+    result = await operation(first, second);
+  } catch (error) {
+    errors.push(error);
+  }
+  for (const [project, entries] of temporaryRepositories) {
+    try {
+      assert.ok(entries.has(project), "Missing repository ownership record.");
+      assert.ok(
+        !agents?.list().some((agent) => agent.session?.header?.cwd === project),
+        "An Agent still uses this repository.",
+      );
+      removeTestRepository(entries);
+      repositoryCleanup.push({ project, deleted: true });
+    } catch (error) {
+      repositoryCleanup.push({ project, deleted: false, error: error.message });
+      errors.push(error);
+    }
+  }
+  progress?.({ repositoryCleanup });
+  if (repositoryCleanup.some((item) => !item.deleted)) {
+    throw new AggregateError(errors, "Desktop test repository cleanup failed.");
+  }
+  if (errors.length) throw errors[0];
+  return { ...result, repositoryCleanup };
+}
+
+async function realModelAcceptance(ctx, first, second, signal, progress) {
   const runtime = desktopRuntime();
   assert.equal(
     runtime.name,
@@ -338,8 +437,6 @@ async function realModelAcceptance(ctx, directory, signal, progress) {
     "This test requires the actual Desktop Host.",
   );
   assert.ok(runtime.electron, "Desktop's Electron Node runtime is required.");
-  const first = fixture(directory, "project-a");
-  const second = fixture(directory, "project-b");
   const sessions = new Map();
   const cleanup = [];
   const allProbes = new Set([...Object.values(first.probes), ...Object.values(second.probes)]);
@@ -597,8 +694,12 @@ export function apply(ctx, config) {
             value = await switchReader(ctx, request.target, request.componentEnabled);
           } else if (request.op === "e2e") {
             const runDirectory = artifactDirectory(join(directory, "runs", id));
-            value = await realModelAcceptance(ctx, runDirectory, signal, (progress) =>
-              writeJson(output, { ...JSON.parse(readFileSync(output, "utf8")), ...progress }),
+            const progress = (update) =>
+              writeJson(output, { ...JSON.parse(readFileSync(output, "utf8")), ...update });
+            value = await withTestProjects(
+              runDirectory,
+              (first, second) => realModelAcceptance(ctx, first, second, signal, progress),
+              { progress, agents: ctx.agents },
             );
           } else {
             throw new Error("Unknown Desktop control operation.");

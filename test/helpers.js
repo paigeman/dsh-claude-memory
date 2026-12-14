@@ -1,6 +1,8 @@
+import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import {
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -12,9 +14,28 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
 
 export function makeTemp(prefix = "dsh-claude-memory-") {
   return mkdtempSync(join(tmpdir(), prefix));
+}
+
+// Non-Git fixtures must stay outside the checkout so they cannot inherit its .git.
+export function makeGitTemp(t) {
+  const root = realpathSync(fileURLToPath(new URL("../", import.meta.url)));
+  const parent = join(root, ".agent-tmp");
+  mkdirSync(parent, { recursive: true });
+  assert.equal(realpathSync(parent), parent);
+  const directory = mkdtempSync(join(parent, "git-test-"));
+  const original = lstatSync(directory);
+  t.after(() => {
+    assert.equal(realpathSync(directory), directory);
+    const current = lstatSync(directory);
+    assert.equal(current.dev, original.dev);
+    assert.equal(current.ino, original.ino);
+    rmSync(directory, { recursive: true });
+  });
+  return directory;
 }
 
 export function ensureDir(path) {
