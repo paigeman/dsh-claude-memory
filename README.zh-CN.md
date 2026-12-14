@@ -238,7 +238,9 @@ dsh --profile tui --dump-config
 
 开发环境、检查命令和提交 PR 的说明见 [CONTRIBUTING.md](CONTRIBUTING.md)。
 
-本地开发时，保持桌面端已打开并登录，在仓库目录运行 `npm run test:desktop`，即可按需安装或刷新独立开发包并执行真实模型召回验收。`npm run desktop -- use dev` 和 `npm run desktop -- use stable` 可以在两个已安装包之间切换启用状态。前提条件、报告位置及完整流程见[桌面验收说明](CONTRIBUTING.md#validate-in-dsh-desktop)。这些开发工具不包含在正式发布的插件包中。
+打开 DSH 桌面端并登录，在仓库目录运行 `npm run test:desktop`。脚本会按需安装或更新独立开发版，用真实模型测试记忆召回。验收结束后，脚本会关闭开发版。如果原先启用的正式版不兼容当前 DSH，两个版本都会保持关闭。
+
+需要手动切换时，可运行 `npm run desktop -- use dev` 或 `npm run desktop -- use stable`，两个版本都会保留在本机。前提条件、报告位置及完整流程见[桌面验收说明](CONTRIBUTING.md#validate-in-dsh-desktop)。正式发布的插件包不含这些开发工具。
 
 ## 兼容范围与来源
 

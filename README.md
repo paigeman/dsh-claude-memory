@@ -236,7 +236,9 @@ This version reads existing memory. Use Claude Code or edit its files yourself t
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for development setup, checks, and pull request guidance.
 
-For local development with Desktop open and signed in, `npm run test:desktop` installs or refreshes the separate development reader when needed and runs real-model recall checks. Commands such as `npm run desktop -- use dev` and `npm run desktop -- use stable` switch the active reader while retaining both installed packages. See [Desktop acceptance](CONTRIBUTING.md#validate-in-dsh-desktop) for prerequisites and retained reports. These development tools are not included in the published plugin.
+With Desktop open and signed in, run `npm run test:desktop` to install or refresh the separate development reader and test recall with a real model. The runner turns off the development reader after testing. If the previously enabled npm release is incompatible, both readers stay off.
+
+To switch readers manually, use `npm run desktop -- use dev` or `npm run desktop -- use stable`. Both packages stay installed. See [Desktop acceptance](CONTRIBUTING.md#validate-in-dsh-desktop) for prerequisites and retained reports. These development tools are not included in the published plugin.
 
 ## Compatibility and sources
 

@@ -271,6 +271,34 @@ async function connect() {
   return request("status");
 }
 
+async function prepareAcceptance() {
+  if (!candidateCurrent()) await install();
+  else if (!readyCurrent()) await connect();
+}
+
+export async function runDesktopAcceptance(prepare = prepareAcceptance, send = request) {
+  const errors = [];
+  try {
+    await prepare();
+    await send("e2e");
+  } catch (error) {
+    errors.push(error);
+  } finally {
+    // Setup can fail before the Host enters withDevelopmentReader.
+    try {
+      await send("dev-off");
+    } catch (error) {
+      errors.push(error);
+    }
+  }
+  if (errors.length > 1)
+    throw new AggregateError(
+      errors,
+      `Desktop acceptance failed: ${errors[0].message}. Development shutdown failed: ${errors[1].message}`,
+    );
+  if (errors.length) throw errors[0];
+}
+
 async function main() {
   const [command, target] = process.argv.slice(2);
   if (command === "prepare") console.log(JSON.stringify(prepare(), null, 2));
@@ -278,11 +306,8 @@ async function main() {
   else if (command === "connect") await connect();
   else if (command === "status") await request("status");
   else if (command === "use") await request("switch", { target });
-  else if (command === "test") {
-    if (!candidateCurrent()) await install();
-    else if (!readyCurrent()) await connect();
-    await request("e2e");
-  } else
+  else if (command === "test") await runDesktopAcceptance();
+  else
     throw new Error(
       "Use npm run desktop -- prepare | install | connect | status | use dev | use stable | use off | test",
     );

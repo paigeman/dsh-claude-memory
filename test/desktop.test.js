@@ -8,13 +8,14 @@ import {
   STABLE_PACKAGE,
   assertIdle,
   disposeTestSession,
+  ensureDevelopmentOff,
   outsideReload,
   switchReader,
   verifyCase,
   withDevelopmentReader,
   withTestProjects,
 } from "../scripts/desktop-control.mjs";
-import { controlPatch } from "../scripts/desktop.mjs";
+import { controlPatch, runDesktopAcceptance } from "../scripts/desktop.mjs";
 import { cleanup, git, makeGitTemp, makeTemp, writeFile } from "./helpers.js";
 
 function context() {
@@ -139,6 +140,86 @@ test("Desktop acceptance leaves development off and clears an incompatible stabl
   );
   assert.deepEqual(final.readers, []);
   assert.equal(ctx.rows[1].enabled, false);
+});
+
+test("Desktop final verification leaves the restored stable reader untouched", async () => {
+  const ctx = context();
+  const requests = [];
+  await runDesktopAcceptance(
+    async () => {},
+    async (op) => {
+      requests.push(op);
+      if (op === "e2e") return withDevelopmentReader(ctx, async () => {});
+      const changes = ctx.changes.length;
+      const state = await ensureDevelopmentOff(ctx);
+      assert.equal(ctx.changes.length, changes);
+      assert.deepEqual(
+        state.readers.map((row) => row.moduleName),
+        [STABLE_PACKAGE],
+      );
+      assert.equal(state.readers[0].fiberPhase, "active");
+    },
+  );
+  assert.deepEqual(requests, ["e2e", "dev-off"]);
+});
+
+for (const stage of ["setup", "e2e"]) {
+  test(`Desktop closes a previously active development reader after ${stage} fails`, async () => {
+    const ctx = context();
+    await switchReader(ctx, "dev");
+    const failure = new Error(`${stage} failed`);
+    const requests = [];
+    await assert.rejects(
+      runDesktopAcceptance(
+        async () => {
+          if (stage === "setup") throw failure;
+        },
+        async (op) => {
+          requests.push(op);
+          if (op === "e2e") throw failure;
+          return ensureDevelopmentOff(ctx);
+        },
+      ),
+      (error) => error === failure,
+    );
+    assert.deepEqual(requests, stage === "setup" ? ["dev-off"] : ["e2e", "dev-off"]);
+    assert.deepEqual(ctx.changes.slice(-2), [
+      ["dev", false],
+      [`bundle:${DEV_PACKAGE}`, false],
+    ]);
+    assert.ok(ctx.bundles.every((bundle) => !bundle.enabled));
+    assert.deepEqual(await ctx.pluginManager.listPlugins(), []);
+  });
+}
+
+test("Desktop cleanup detects a running component even with its development bundle off", async () => {
+  const ctx = context();
+  ctx.pluginManager.listPlugins = async () => [
+    { ...ctx.rows[1], enabled: false, fiberPhase: "active" },
+  ];
+  await assert.rejects(ensureDevelopmentOff(ctx), /component did not stop/);
+  assert.deepEqual(ctx.changes, []);
+});
+
+test("Desktop reports both errors if a busy conversation prevents development shutdown", async () => {
+  const ctx = context();
+  await switchReader(ctx, "dev");
+  const failure = new Error("setup failed");
+  ctx.agents.list = () => [{ id: "other", status: "running" }];
+  await assert.rejects(
+    runDesktopAcceptance(
+      async () => {
+        throw failure;
+      },
+      () => ensureDevelopmentOff(ctx),
+    ),
+    (error) =>
+      error instanceof AggregateError &&
+      error.errors[0] === failure &&
+      /running conversations/.test(error.errors[1].message),
+  );
+  assert.equal(ctx.bundles[1].enabled, true);
+  assert.equal(ctx.rows[1].enabled, true);
 });
 
 test("a failed Desktop activation restores the previous reader", async () => {

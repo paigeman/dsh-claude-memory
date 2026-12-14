@@ -137,6 +137,15 @@ async function enableBundle(ctx, packageName, enabled) {
   assert.equal(result.application, "applied", `Bundle change did not apply: ${packageName}.`);
 }
 
+function readerStopped(state, packageName) {
+  return (
+    !state.bundles.some((bundle) => bundle.name === packageName && bundle.enabled) &&
+    !state.readers.some(
+      (row) => row.moduleName === packageName && (row.enabled || row.fiberPhase === "active"),
+    )
+  );
+}
+
 async function stopReader(ctx, packageName) {
   const before = await readerState(ctx);
   try {
@@ -149,13 +158,16 @@ async function stopReader(ctx, packageName) {
     }
   }
   const after = await readerState(ctx);
-  assert.ok(!after.bundles.some((bundle) => bundle.name === packageName && bundle.enabled));
-  assert.ok(
-    !after.readers.some(
-      (row) => row.moduleName === packageName && (row.enabled || row.fiberPhase === "active"),
-    ),
-    `${packageName} component did not stop.`,
-  );
+  assert.ok(readerStopped(after, packageName), `${packageName} bundle or component did not stop.`);
+  return after;
+}
+
+export async function ensureDevelopmentOff(ctx) {
+  const state = await readerState(ctx);
+  if (readerStopped(state, DEV_PACKAGE)) return state;
+  assertIdle(ctx);
+  // A normal reader switch can roll back to dev on failure. Cleanup must never do that.
+  return stopReader(ctx, DEV_PACKAGE);
 }
 
 async function applyReaderSelection(ctx, { target, componentEnabled = true }) {
@@ -692,6 +704,8 @@ export function apply(ctx, config) {
           } else if (request.op === "switch") {
             assertIdle(ctx);
             value = await switchReader(ctx, request.target, request.componentEnabled);
+          } else if (request.op === "dev-off") {
+            value = await ensureDevelopmentOff(ctx);
           } else if (request.op === "e2e") {
             const runDirectory = artifactDirectory(join(directory, "runs", id));
             const progress = (update) =>

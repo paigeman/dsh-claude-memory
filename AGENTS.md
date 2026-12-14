@@ -22,8 +22,8 @@ These rules apply to compatibility work, development, installation, and testing 
 - Enable at most one of the production and development readers.
 - Enforce this at both levels of DSH activation, the package/bundle switch shown in the plugin manager and the runtime component state.
 - Before enabling either reader, turn off the other reader's bundle and confirm its component has stopped. Verify the selected bundle and its active component directly through DSH after switching or running acceptance scripts.
-- Record the previously selected reader before testing. After success or failure, restore a single compatible reader and verify both bundle switches and runtime component states.
-- If a DSH upgrade makes the previous production release incompatible, keep the production bundle disabled and use the compatible development reader. Report this selection explicitly.
+- Record both bundle switches and component states before testing. After a successful or failed Desktop acceptance run, including a setup failure, leave the development bundle off and its component stopped. Verify both levels through DSH. Report an incomplete shutdown as a failure.
+- Restore the production bundle and its previous component state only if the bundle was enabled before testing and the installed version is still compatible. Otherwise leave both readers off, even if the development reader was active before testing. Only re-enable development after acceptance if the user explicitly asks.
 - Normalize an existing state with both bundle switches enabled before testing. When completing installation, switching, or acceptance work, report the production version and source together with the final bundle and component states.
 
 ## Clean up temporary Git repositories

@@ -90,7 +90,9 @@ The control component is referenced by an owned block in the Desktop profile's `
 
 Acceptance uses the Desktop's real configured model and normal model quota. It creates synthetic Git projects, project-local memory settings, and random probe values, then checks automatic indexing, focused recall, full recall, recall after plugin reload, and project isolation. Probes are absent from user prompts; success requires both the model's correct answer and an observed transient memory block. Test Agents can call only `claude_code_memory`. Running unrelated conversations block the run before it switches readers.
 
-When acceptance ends, the runner stops its test Agents and removes their conversations from DSH history. It turns off the development bundle and component, then restores the stable reader if it was active and compatible. If a Desktop upgrade leaves the installed npm release incompatible, run `npm run desktop -- use dev` after acceptance and verify the selection with `npm run desktop -- status`.
+When acceptance ends, the runner stops its test Agents and removes their conversations from DSH history. It shuts down the development component and bundle, even if you had them enabled before testing. It restores the previous production component state only if the production bundle was enabled and the installed release still supports the running DSH. Otherwise both readers stay off.
+
+The runner sends a final `dev-off` request even if setup or a test fails. DSH checks the development bundle and runtime component again. If either is still on, DSH checks for running conversations before trying to stop it. The command fails if it cannot verify shutdown. Check `npm run desktop -- status` before retrying.
 
 Even if setup or a test fails, the runner checks the temporary repositories it created for this run, `project-a` and `project-b`. It removes each one only if its contents are unchanged and no Agent still uses it. Incomplete cleanup fails the command. Look for `repositoryCleanup` in the report under `.agent-tmp/desktop-control/reports/` to see which path needs attention and why.
 
