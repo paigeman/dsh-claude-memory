@@ -8,7 +8,9 @@ Include the DSH version, operating system, steps to reproduce, and the expected 
 
 ## Set up a development checkout
 
-Fork the repository and create a branch for your change. Use Node.js 24.22.3 to match CI, then install the locked development dependencies from the repository root.
+Fork the repository and create a branch for your change. The plugin supports Node.js 20 and later, though some development tools require a newer version. To reproduce a CI run locally, use the version in [`.github/.node-version`](.github/.node-version). You can keep your usual Node.js default.
+
+Install the locked development dependencies from the repository root.
 
 ```bash
 npm ci --ignore-scripts
@@ -16,7 +18,7 @@ npm ci --ignore-scripts
 
 This installs the root development tools and private test workspaces for each supported DSH version. Each workspace pins its matching DSH and Cordis versions; the lockfile records both dependency trees. It does not change the user's installed DSH or add dependencies to the distributed plugin.
 
-Runtime code supports Node.js 20 and later. Development tools have newer requirements, so use the CI version when running repository checks.
+To upgrade Node.js for both CI and Release, edit `.github/.node-version`. When you run Release manually for a tag that predates this file, Release reads the file from the workflow's own commit.
 
 ## Make and check a change
 
