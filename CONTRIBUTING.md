@@ -10,6 +10,8 @@ Include the DSH version, operating system, steps to reproduce, and the expected 
 
 Fork the repository and create a branch for your change. The plugin supports Node.js 20 and later, though some development tools require a newer version. To reproduce a CI run locally, use the version in [`.github/.node-version`](.github/.node-version). You can keep your usual Node.js default.
 
+Run repository checks with standalone Node.js. On macOS, Desktop's `runtime/bin/node` wrapper starts Electron, so each test worker can briefly appear as a separate app. The standalone binary bundled with Desktop is under `Contents/Resources/runtime/primary-runtime/dependencies/node/bin/node`. If you use it, put its directory first on `PATH` for that command only. Check the executable and version with `node -p '[process.execPath, process.version, process.versions.electron]'`. The last value should be `undefined`.
+
 Install the locked development dependencies from the repository root.
 
 ```bash

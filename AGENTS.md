@@ -2,6 +2,12 @@
 
 These rules apply to compatibility work, development, installation, and testing in this repository.
 
+## Run repository checks with standalone Node.js
+
+- Use a standalone Node.js executable for npm, formatting, linting, native tests and packaging. Do not run these checks through the Desktop Electron executable, `ELECTRON_RUN_AS_NODE` or the Desktop `runtime/bin/node` wrapper. Each test worker can appear as a new app launch on macOS.
+- To match CI, check the version in `.github/.node-version`. You can use the standalone Node.js binary bundled with Desktop if it matches. Verify `process.execPath`, `process.version` and that `process.versions.electron` is absent. Scope any `PATH` change to the command and keep the user's default Node.js unchanged.
+- Use the actual Desktop Host and its bundled DSH CLI for Desktop acceptance.
+
 ## Protect the production installation
 
 - Use `dsh-claude-memory-reader` for the production plugin published on npm and `dsh-claude-memory-reader-dev` for development and acceptance testing.
