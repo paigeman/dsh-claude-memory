@@ -16,7 +16,7 @@ const unverifiedVersions = [
   "0.2.2",
   "0.2.3-rc.1",
   "0.3.0-alpha.1",
-  "0.3.0-rc.2",
+  "0.3.0-rc.3",
   "0.3.0",
 ];
 
@@ -86,5 +86,12 @@ test(
     };
     assert.equal(evaluatePluginCompatibility(v018, {}, "0.2.2-rc.5"), undefined);
     assert.equal(evaluatePluginCompatibility(v018, {}, "0.3.0-rc.1").exempted, false);
+    const v019 = {
+      ...pkg,
+      version: "0.1.9",
+      engines: { ...pkg.engines, dsh: `${v018.engines.dsh} || 0.3.0-rc.1` },
+    };
+    assert.equal(evaluatePluginCompatibility(v019, {}, "0.3.0-rc.1"), undefined);
+    assert.equal(evaluatePluginCompatibility(v019, {}, "0.3.0-rc.2").exempted, false);
   },
 );
