@@ -4,11 +4,11 @@
 
 Read your project's existing Claude Code or Claude Code Desktop Auto Memory from DeepSeek Harness (DSH). The plugin supplies a bounded `MEMORY.md` index, then lets the model recall topic files when the task needs them. An explicit request such as “load all memories” starts a full, budgeted recall.
 
-This checkout (version 0.1.10) adds support for DSH 0.3.0-rc.2 and retains all [previously supported versions](#supported-dsh-versions).
+This checkout (version 0.1.11) adds support for DSH 0.3.0-rc.3 and retains all [previously supported versions](#supported-dsh-versions).
 
 The CI matrix exercises each version's pinned DSH and Cordis libraries and the packed plugin on Linux, macOS, and Windows. Native tests cover compatibility checks, tool registration, recall, request injection, and V4 encoding.
 
-On macOS, real-model Desktop acceptance has passed on DSH 0.2.2-rc.1, 0.2.2-rc.2, 0.2.2-rc.3, 0.2.2-rc.5, 0.3.0-rc.1, and 0.3.0-rc.2. Other Desktop versions and platforms still need separate end-to-end verification.
+On macOS, real-model Desktop acceptance has passed on DSH 0.2.2-rc.1, 0.2.2-rc.2, 0.2.2-rc.3, 0.2.2-rc.5, and 0.3.0-rc.1 through 0.3.0-rc.3. Other Desktop versions and platforms still need separate end-to-end verification.
 
 ## Requirements
 
@@ -212,7 +212,7 @@ File symlinks escaping the memory directory are rejected. Symlinked subdirectori
 
 ### The plugin becomes incompatible after updating DSH
 
-Check the installed versions against the [support table](#supported-dsh-versions). Plugin 0.1.9 lists DSH versions only through 0.3.0-rc.1 in `engines.dsh`, so DSH 0.3.0-rc.2 refuses to load it. Support for 0.3.0-rc.2 starts with plugin 0.1.10. Reinstalling 0.1.9 leaves its version requirements unchanged.
+Check the installed versions against the [support table](#supported-dsh-versions). DSH 0.3.0-rc.3 refuses to load plugin 0.1.10 because its `engines.dsh` lists versions only through 0.3.0-rc.2. Support for 0.3.0-rc.3 starts with plugin 0.1.11.
 
 Update to a compatible published plugin release, or install compatible local source. Enable its component, then open a project conversation and run [First check](#first-check). Changing `engines.dsh` without testing the corresponding runtime does not establish compatibility.
 
@@ -248,15 +248,16 @@ To switch readers manually, use `npm run desktop -- use dev` or `npm run desktop
 
 ### Supported DSH versions
 
-| Plugin release         | Supported DSH versions                                                |
-| ---------------------- | --------------------------------------------------------------------- |
-| 0.1.4                  | 0.2.1-rc.5                                                            |
-| 0.1.5                  | 0.2.1-rc.5 and 0.2.2-rc.1                                             |
-| 0.1.6                  | 0.2.1-rc.5, 0.2.2-rc.1, and 0.2.2-rc.2                                |
-| 0.1.7                  | 0.2.1-rc.5, 0.2.2-rc.1, 0.2.2-rc.2, and 0.2.2-rc.3                    |
-| 0.1.8                  | 0.2.1-rc.5 and 0.2.2-rc.1 through 0.2.2-rc.5                          |
-| 0.1.9                  | 0.2.1-rc.5, 0.2.2-rc.1 through 0.2.2-rc.5, and 0.3.0-rc.1             |
-| 0.1.10 (this checkout) | 0.2.1-rc.5, 0.2.2-rc.1 through 0.2.2-rc.5, 0.3.0-rc.1, and 0.3.0-rc.2 |
+| Plugin release         | Supported DSH versions                                                       |
+| ---------------------- | ---------------------------------------------------------------------------- |
+| 0.1.4                  | 0.2.1-rc.5                                                                   |
+| 0.1.5                  | 0.2.1-rc.5 and 0.2.2-rc.1                                                    |
+| 0.1.6                  | 0.2.1-rc.5, 0.2.2-rc.1, and 0.2.2-rc.2                                       |
+| 0.1.7                  | 0.2.1-rc.5, 0.2.2-rc.1, 0.2.2-rc.2, and 0.2.2-rc.3                           |
+| 0.1.8                  | 0.2.1-rc.5 and 0.2.2-rc.1 through 0.2.2-rc.5                                 |
+| 0.1.9                  | 0.2.1-rc.5, 0.2.2-rc.1 through 0.2.2-rc.5, and 0.3.0-rc.1                    |
+| 0.1.10                 | 0.2.1-rc.5, 0.2.2-rc.1 through 0.2.2-rc.5, 0.3.0-rc.1, and 0.3.0-rc.2        |
+| 0.1.11 (this checkout) | 0.2.1-rc.5, 0.2.2-rc.1 through 0.2.2-rc.5, and 0.3.0-rc.1 through 0.3.0-rc.3 |
 
 DSH 0.2.1-rc.5 is the support baseline. Keep one plugin release line for the current and previous tested DSH generations while their public interfaces remain compatible. This does not promise support for every intervening or future build. The published `engines.dsh` lists tested versions explicitly; adding a version requires its own native test workspace and passing CI.
 

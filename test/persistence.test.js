@@ -150,6 +150,45 @@ test(
     );
     const toolsModule = process.env.DSH_TOOLS_MODULE ?? join(modules, "dsh-tools/lib/index.js");
     const { ToolRuntime } = await import(pathToFileURL(toolsModule).href);
+    const require = createRequire(toolsModule);
+    async function mountTools(events) {
+      let projectTools;
+      events.provide("systemPrompt", {
+        tools(project) {
+          projectTools = project;
+        },
+      });
+      new ToolRuntime(events);
+      // DSH 0.3 delegates model-facing tools to a separately mounted registry.
+      if (typeof events.tools.setRoot === "function") {
+        const pipeline = require.resolve("@deepseek-ai/dsh-tools/pipeline");
+        const { NativeToolRegistry } = await import(pathToFileURL(pipeline).href);
+        events.tools.setRoot(new NativeToolRegistry());
+      }
+      return projectTools;
+    }
+
+    if (typeof ToolRuntime.prototype.setRoot === "function") {
+      await t.test("an agent's tool allowlist can exclude the memory reader", async (t) => {
+        const { createScope } = await import(
+          pathToFileURL(require.resolve("@deepseek-ai/dsh-scope")).href
+        );
+        const events = new Context();
+        t.after(() => events.fiber.dispose());
+        const projectTools = await mountTools(events);
+        apply(events);
+        const agent = {};
+        const scope = createScope(events, agent);
+        scope.ctx.tools.restrict({ allow: [] });
+        assert.deepEqual(projectTools({ scope: agent }).schemas, []);
+        assert.equal(events.tools.get("claude_code_memory", agent), undefined);
+        assert.deepEqual(
+          projectTools({ scope: {} }).schemas.map((tool) => tool.name),
+          ["claude_code_memory"],
+        );
+      });
+    }
+
     for (const scenario of [
       { name: "automatic index", prompt: "Review the build", topic: false },
       { name: "tool recall", prompt: "Review the build", action: "recall", topic: true },
@@ -162,19 +201,7 @@ test(
         t.after(() => events.fiber.dispose());
         // Only the host's prompt composer and model adapter are synthetic;
         // registration, schema projection, middleware and envelopes are native.
-        let projectTools;
-        events.provide("systemPrompt", {
-          tools(project) {
-            projectTools = project;
-          },
-        });
-        new ToolRuntime(events);
-        // DSH 0.3 delegates model-facing tools to a separately mounted registry.
-        if (typeof events.tools.setRoot === "function") {
-          const pipeline = createRequire(toolsModule).resolve("@deepseek-ai/dsh-tools/pipeline");
-          const { NativeToolRegistry } = await import(pathToFileURL(pipeline).href);
-          events.tools.setRoot(new NativeToolRegistry());
-        }
+        const projectTools = await mountTools(events);
         const dispatched = [];
         const titleSnapshots = [];
         const llm = Object.create(LlmRuntime.prototype);
