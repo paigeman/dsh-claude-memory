@@ -56,7 +56,7 @@ To inspect the matrix or run one supported version while developing, use the fol
 
 ```bash
 node scripts/test-native.mjs --list
-npm run test:native -- --version 0.3.0-rc.3
+npm run test:native -- --version 0.3.0-rc.4
 ```
 
 When changing behavior, add a regression test that exercises the affected case. Use synthetic Memory fixtures. Preserve the plugin's read-only behavior, project isolation, and exclusion of Memory bodies from durable plugin messages and tool results. If a change affects installation or configuration, update both READMEs.
@@ -72,7 +72,7 @@ To add a supported DSH version:
 3. Add that exact DSH version to `engines.dsh` using `||`, then update the lockfile with `npm install --ignore-scripts`. Do not replace the old workspace when adding support.
 4. Run `npm run check`, update the support tables in both READMEs, and bump the plugin version for publication. CI derives its OS-by-DSH matrix from these workspaces automatically.
 
-The compatibility regression tests require the engine declaration and test matrix to agree. They also use DSH's own compatibility checker to verify that newer DSH releases reject incompatible plugin versions from 0.1.4 through 0.1.10. List each tested release candidate explicitly so the declaration admits only verified builds, including when callers enable [prerelease matching](https://github.com/npm/node-semver#prerelease-tags).
+The compatibility regression tests require the engine declaration and test matrix to agree. They also use DSH's own compatibility checker to verify that newer DSH releases reject incompatible plugin versions from 0.1.4 through 0.1.11. List each tested release candidate explicitly so the declaration admits only verified builds, including when callers enable [prerelease matching](https://github.com/npm/node-semver#prerelease-tags).
 
 Removing a supported version must be an explicit release decision. Update its workspace, engine declaration, and support table together, and identify the last compatible plugin release. Do not drop the baseline silently just because a newer DSH version appears.
 
@@ -98,7 +98,7 @@ Even if setup or a test fails, the runner checks the temporary repositories it c
 
 The report also records session cleanup and the final reader states. Synthetic memory files stay in the run directory. The runner keeps candidate packages and profile backups under `.agent-tmp/desktop-control/`. Use `npm run check` for offline CI checks.
 
-The Desktop control adapter has been exercised on macOS with DSH 0.2.2-rc.1, 0.2.2-rc.2, 0.2.2-rc.3, 0.2.2-rc.5, and 0.3.0-rc.1 through 0.3.0-rc.3. Its HMR callback boundary is checked explicitly and refuses an unsupported implementation. Other Desktop versions and operating systems still require their own real acceptance run. macOS finds the bundled Desktop CLI automatically. Set `DSH_DESKTOP_CLI` to the bundled launcher if the installation is elsewhere.
+The Desktop control adapter has been exercised on macOS with DSH 0.2.2-rc.1, 0.2.2-rc.2, 0.2.2-rc.3, 0.2.2-rc.5, and 0.3.0-rc.1 through 0.3.0-rc.4. Its HMR callback boundary is checked explicitly and refuses an unsupported implementation. Other Desktop versions and operating systems still require their own real acceptance run. macOS finds the bundled Desktop CLI automatically. Set `DSH_DESKTOP_CLI` to the bundled launcher if the installation is elsewhere.
 
 For ordinary development, these commands switch readers or inspect the connection without uninstalling either package:
 
