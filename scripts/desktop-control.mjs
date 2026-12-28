@@ -258,17 +258,36 @@ export async function disposeTestSession(ctx, { sessionId, project, handle }) {
   const persistence = handle.agent.ctx.get("sessionPersistence") ?? ctx.get("sessionPersistence");
   await handle.dispose();
   assert.equal(ctx.agents.get(sessionId), undefined, "Test Agent did not stop.");
-  // DSH exposes the stored artifact through stat(), but has no Session delete API.
-  const snapshot = await persistence.stat(sessionId);
-  if (snapshot) {
-    assert.equal(snapshot.header.id, sessionId, "Stored test session identity changed.");
-    assert.equal(snapshot.header.cwd, project, "Stored session belongs to another project.");
-    assert.equal(snapshot.location?.kind, "jsonl", "Unsupported test session storage backend.");
-    const path = snapshot.location.path;
-    assert.ok(lstatSync(path).isFile(), "Test session storage must be a regular file.");
-    assert.equal(ctx.agents.get(sessionId), undefined, "Test Agent is active again.");
-    unlinkSync(path);
-    assert.equal(await persistence.stat(sessionId), undefined, "Test session remains in storage.");
+  // DSH 0.4 can lock one session for deletion. Check ownership under that lock.
+  let reservation;
+  if (typeof persistence.reserveDeletion === "function") {
+    assert.equal(persistence.capabilities().delete, true, "Session deletion is unsupported.");
+    reservation = await persistence.reserveDeletion(sessionId);
+    assert.ok(reservation, "Missing test session deletion reservation.");
+  }
+  try {
+    const snapshot = await persistence.stat(sessionId);
+    if (snapshot) {
+      assert.equal(snapshot.header.id, sessionId, "Stored test session identity changed.");
+      assert.equal(snapshot.header.cwd, project, "Stored session belongs to another project.");
+      assert.equal(ctx.agents.get(sessionId), undefined, "Test Agent is active again.");
+      if (reservation) {
+        await reservation.delete();
+      } else {
+        // Earlier Desktop versions only expose the JSONL artifact.
+        assert.equal(snapshot.location?.kind, "jsonl", "Unsupported test session storage backend.");
+        const path = snapshot.location.path;
+        assert.ok(lstatSync(path).isFile(), "Test session storage must be a regular file.");
+        unlinkSync(path);
+      }
+      assert.equal(
+        await persistence.stat(sessionId),
+        undefined,
+        "Test session remains in storage.",
+      );
+    }
+  } finally {
+    await reservation?.release();
   }
   ctx.emit("api-session/removed", sessionId);
   const { items } = await ctx.sessionController.list({}, AbortSignal.timeout(15000));

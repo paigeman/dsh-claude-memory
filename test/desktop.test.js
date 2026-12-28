@@ -286,6 +286,61 @@ test("Desktop session cleanup drains the owned Agent and deletes only its verifi
   assert.deepEqual(notices, [["api-session/removed", sessionId]]);
 });
 
+test("DSH 0.4 locks only the owned session and releases the lock on success or failure", async () => {
+  const sessionId = "owned";
+  const project = "/project-a";
+  const operations = [];
+  let stored = { header: { id: sessionId, cwd: project } };
+  const persistence = {
+    capabilities: () => ({ delete: true }),
+    async reserveDeletion(id) {
+      assert.equal(id, sessionId);
+      operations.push("reserve");
+      return {
+        async delete() {
+          operations.push("delete");
+          stored = undefined;
+        },
+        async release() {
+          operations.push("release");
+        },
+      };
+    },
+    async stat(id) {
+      assert.equal(id, sessionId);
+      operations.push("stat");
+      return stored;
+    },
+  };
+  const handle = {
+    agent: { id: sessionId, ctx: { get: () => persistence } },
+    dispose: async () => operations.push("dispose"),
+  };
+  const ctx = {
+    agents: { get: () => undefined },
+    emit: (event, id) => {
+      assert.equal(id, sessionId);
+      operations.push(event);
+    },
+    sessionController: { list: async () => ({ items: [] }) },
+  };
+  await assert.rejects(
+    disposeTestSession(ctx, { sessionId, project: "/project-b", handle }),
+    /belongs to another project/,
+  );
+  assert.deepEqual(operations.splice(0), ["dispose", "reserve", "stat", "release"]);
+  await disposeTestSession(ctx, { sessionId, project, handle });
+  assert.deepEqual(operations, [
+    "dispose",
+    "reserve",
+    "stat",
+    "delete",
+    "stat",
+    "release",
+    "api-session/removed",
+  ]);
+});
+
 test("Desktop removes both test repositories and keeps the report and synthetic memory", async (t) => {
   const directory = makeGitTemp(t);
   const report = writeFile(join(directory, "report.json"), "keep");

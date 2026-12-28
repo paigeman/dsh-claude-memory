@@ -159,7 +159,7 @@ test(
         },
       });
       new ToolRuntime(events);
-      // DSH 0.3 delegates model-facing tools to a separately mounted registry.
+      // DSH 0.3 and later delegate model-facing tools to a separately mounted registry.
       if (typeof events.tools.setRoot === "function") {
         const pipeline = require.resolve("@deepseek-ai/dsh-tools/pipeline");
         const { NativeToolRegistry } = await import(pathToFileURL(pipeline).href);
@@ -182,6 +182,14 @@ test(
         scope.ctx.tools.restrict({ allow: [] });
         assert.deepEqual(projectTools({ scope: agent }).schemas, []);
         assert.equal(events.tools.get("claude_code_memory", agent), undefined);
+        // DSH 0.4 also exposes registrations directly to programmatic tool callers.
+        if (typeof events.tools.getRegistration === "function") {
+          assert.equal(events.tools.getRegistration("claude_code_memory", agent), undefined);
+          assert.equal(
+            events.tools.getRegistration("claude_code_memory", {}).name,
+            "claude_code_memory",
+          );
+        }
         assert.deepEqual(
           projectTools({ scope: {} }).schemas.map((tool) => tool.name),
           ["claude_code_memory"],

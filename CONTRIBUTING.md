@@ -50,13 +50,13 @@ Individual checks are available while developing.
 | `npm run test:native`    | Every supported DSH compatibility gate, registry, codec, and request path; zero skips per runtime |
 | `npm run verify:package` | The packed file list, bundle entry, and recall through the extracted package                      |
 
-Native tests use each workspace's pinned DSH libraries and an offline model adapter. The runner checks actual package versions and verifies that each library resolves the matching Cordis instance before testing. For DSH 0.3, tests mount the native tool registry and check that restricting one agent hides the memory tool from that agent while keeping it available to others. These tests run without an installed Desktop app or model credentials. Real-model recall needs a separate Desktop acceptance run.
+Native tests use each workspace's pinned DSH libraries and an offline model adapter. The runner checks actual package versions and verifies that each library resolves the matching Cordis instance before testing. For DSH 0.3 and 0.4, tests mount the native tool registry and check that restricting one agent hides the memory tool from that agent while keeping it available to others. These tests run without an installed Desktop app or model credentials. Real-model recall needs a separate Desktop acceptance run.
 
 To inspect the matrix or run one supported version while developing, use the following commands. The full check still runs every version.
 
 ```bash
 node scripts/test-native.mjs --list
-npm run test:native -- --version 0.3.0-rc.5
+npm run test:native -- --version 0.4.0-rc.1
 ```
 
 When changing behavior, add a regression test that exercises the affected case. Use synthetic Memory fixtures. Preserve the plugin's read-only behavior, project isolation, and exclusion of Memory bodies from durable plugin messages and tool results. If a change affects installation or configuration, update both READMEs.
@@ -72,7 +72,7 @@ To add a supported DSH version:
 3. Add that exact DSH version to `engines.dsh` using `||`, then update the lockfile with `npm install --ignore-scripts`. Do not replace the old workspace when adding support.
 4. Run `npm run check`, update the support tables in both READMEs, and bump the plugin version for publication. CI derives its OS-by-DSH matrix from these workspaces automatically.
 
-The compatibility regression tests require the engine declaration and test matrix to agree. They also use DSH's own compatibility checker to verify that newer DSH releases reject incompatible plugin versions from 0.1.4 through 0.1.12. List each tested DSH version explicitly so the declaration admits only verified builds, including when callers enable [prerelease matching](https://github.com/npm/node-semver#prerelease-tags).
+The compatibility regression tests require the engine declaration and test matrix to agree. They also use DSH's own compatibility checker to verify that newer DSH releases reject incompatible plugin versions from 0.1.4 through 0.1.13. List each tested DSH version explicitly so the declaration admits only verified builds, including when callers enable [prerelease matching](https://github.com/npm/node-semver#prerelease-tags).
 
 Removing a supported version must be an explicit release decision. Update its workspace, engine declaration, and support table together, and identify the last compatible plugin release. Do not drop the baseline silently just because a newer DSH version appears.
 
@@ -90,7 +90,7 @@ The control component is referenced by an owned block in the Desktop profile's `
 
 Acceptance uses the Desktop's real configured model and normal model quota. It creates synthetic Git projects, project-local memory settings, and random probe values, then checks automatic indexing, focused recall, full recall, recall after plugin reload, and project isolation. Probes are absent from user prompts; success requires both the model's correct answer and an observed transient memory block. Test Agents can call only `claude_code_memory`. Running unrelated conversations block the run before it switches readers.
 
-When acceptance ends, the runner stops its test Agents and removes their conversations from DSH history. It shuts down the development component and bundle, even if you had them enabled before testing. It restores the previous production component state only if the production bundle was enabled and the installed release still supports the running DSH. Otherwise both readers stay off.
+When acceptance ends, the runner stops its test Agents and removes their conversations from DSH history. On DSH 0.4, the runner reserves each test session for deletion and checks its ID and project directory while holding the lock. On older versions, it checks the session metadata before removing the JSONL log. It shuts down the development component and bundle, even if you had them enabled before testing. It restores the previous production component state only if the production bundle was enabled and the installed release still supports the running DSH. Otherwise both readers stay off.
 
 The runner sends a final `dev-off` request even if setup or a test fails. DSH checks the development bundle and runtime component again. If either is still on, DSH checks for running conversations before trying to stop it. The command fails if it cannot verify shutdown. Check `npm run desktop -- status` before retrying.
 
@@ -98,7 +98,7 @@ Even if setup or a test fails, the runner checks the temporary repositories it c
 
 The report also records session cleanup and the final reader states. Synthetic memory files stay in the run directory. The runner keeps candidate packages and profile backups under `.agent-tmp/desktop-control/`. Use `npm run check` for offline CI checks.
 
-The Desktop control adapter has been exercised on macOS with DSH 0.2.2-rc.1, 0.2.2-rc.2, 0.2.2-rc.3, 0.2.2-rc.5, and 0.3.0-rc.1 through 0.3.0-rc.5. Its HMR callback boundary is checked explicitly and refuses an unsupported implementation. Other Desktop versions and operating systems still require their own real acceptance run. macOS finds the bundled Desktop CLI automatically. Set `DSH_DESKTOP_CLI` to the bundled launcher if the installation is elsewhere.
+The Desktop control adapter has been exercised on macOS with DSH 0.2.2-rc.1, 0.2.2-rc.2, 0.2.2-rc.3, 0.2.2-rc.5, 0.3.0-rc.1 through 0.3.0-rc.5, and 0.4.0-rc.1. Its HMR callback boundary is checked explicitly and refuses an unsupported implementation. Other Desktop versions and operating systems still require their own real acceptance run. macOS finds the bundled Desktop CLI automatically. Set `DSH_DESKTOP_CLI` to the bundled launcher if the installation is elsewhere.
 
 For ordinary development, these commands switch readers or inspect the connection without uninstalling either package:
 
