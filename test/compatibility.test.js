@@ -20,8 +20,10 @@ const unverifiedVersions = [
   "0.3.0",
   "0.4.0-alpha.1",
   "0.4.0-alpha.2",
-  "0.4.0-rc.2",
+  "0.4.0-alpha.3",
+  "0.4.0-rc.3",
   "0.4.0",
+  "0.4.1-alpha.1",
 ];
 
 test("DSH engine requirements match the tested runtime matrix and exclude unverified releases", () => {
@@ -125,5 +127,12 @@ test(
     };
     assert.equal(evaluatePluginCompatibility(v0113, {}, "0.3.0-rc.5"), undefined);
     assert.equal(evaluatePluginCompatibility(v0113, {}, "0.4.0-rc.1").exempted, false);
+    const v0114 = {
+      ...pkg,
+      version: "0.1.14",
+      engines: { ...pkg.engines, dsh: `${v0113.engines.dsh} || 0.4.0-rc.1` },
+    };
+    assert.equal(evaluatePluginCompatibility(v0114, {}, "0.4.0-rc.1"), undefined);
+    assert.equal(evaluatePluginCompatibility(v0114, {}, "0.4.0-rc.2").exempted, false);
   },
 );
